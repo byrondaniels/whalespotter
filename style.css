@@ -13,3 +13,10 @@ li button:focus-visible{outline:2px solid #ffc857}li b{display:flex;justify-cont
 footer{font-size:12px;color:#9db5bc}a{color:#8fdcd3}
 .leaflet-popup-content{font:14px/1.4 system-ui,sans-serif}.leaflet-popup-content ul{margin:4px 0 0;padding-left:18px}.base{filter:invert(1) hue-rotate(180deg) brightness(.75) saturate(.5)}
 @media(max-width:760px){body{flex-direction:column}#map{flex:none;height:52%}#panel{width:100%;flex:1;min-height:0;padding:12px}}
+[hidden]{display:none!important}
+#best{background:#18323c;border:1px solid #2ec4b6;border-radius:12px;padding:12px;margin:10px 0 8px}#best strong{display:block;font-size:19px}#best span,#best small{display:block}#best small{color:#b4cad0}#best div{display:flex;gap:8px;margin-top:10px}
+#best button,#best a,#tools button,#look button{flex:1;text-align:center;font:inherit;font-weight:600;color:#e8f1f2;background:#1b3640;border:1px solid #37545f;border-radius:10px;padding:10px;text-decoration:none;cursor:pointer}#best button{background:#2ec4b6;border-color:#2ec4b6;color:#08181d}
+#week{display:flex;gap:4px}#week button{flex:1;min-width:0;padding:7px 0;border:2px solid transparent;border-radius:9px;font:12px/1.3 system-ui,sans-serif;color:#08181d;background:#5f7a84;cursor:pointer}#week span,#week b{display:block}
+#week .great{background:#ff9a5c}#week .good{background:#ffe066}#week .fair{background:#6fd6cb}#week .poor,#week .done,#week .none{background:#27434e;color:#d3e2e6}#week button[aria-pressed=true]{border-color:#fff}
+#tools{display:flex;gap:8px;margin:6px 0 10px}button:focus-visible,a:focus-visible{outline:2px solid #ffc857;outline-offset:2px}
+#look{position:fixed;inset:0;z-index:2000;background:#0b1a20;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center;overflow:auto}#look.on{background:#0d4a45}#look h2{font-size:30px;margin:0}#look p{margin:0;max-width:34ch;font-size:18px}#look #lookFrom,#look small{font-size:14px;max-width:38ch;color:#b4cad0}#arrow{width:min(52vw,220px);transition:transform .15s linear}#arrow path{fill:#ffc857}#look button{flex:none;min-width:140px}

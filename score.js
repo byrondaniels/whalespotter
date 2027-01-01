@@ -49,5 +49,41 @@
     })
   }
   const stillRecent = (list, today) => list.filter(x => { const age = dayShift(x.date, today); return age >= 0 && age <= 7 })
-  root.Score = { recentSightings, stillRecent, viewing, word, season, reasons, dayShift, ago }
+  // Two-hour windows from 7 am, done by 5 pm so nobody is sent out at sunset.
+  const STARTS = [7, 8, 9, 10, 11, 12, 13, 14, 15]
+  // scoreAt(place, day, hour) gives null when there is no forecast. nowHour skips hours already gone today.
+  function bestWindow(places, days, nowHour, scoreAt) {
+    let best = null
+    for (const day of days) for (const hour of STARTS) {
+      if (day === 0 && hour < nowHour) continue
+      for (const place of places) {
+        const a = scoreAt(place, day, hour), b = scoreAt(place, day, hour + 1)
+        if (a == null || b == null) continue
+        const s = (a + b) / 2, rank = s * (1 - 0.015 * day) // near ties go to the sooner day, whose forecast is surer
+        if (!best || rank > best.rank) best = { place, day, hour, score: s, rank }
+      }
+    }
+    return best
+  }
+
+  const turn = (from, to) => ((to - from) % 360 + 540) % 360 - 180
+  const POINTS = ['north', 'northeast', 'east', 'southeast', 'south', 'southwest', 'west', 'northwest']
+  const compassWord = deg => POINTS[Math.round(deg / 45) % 8]
+  // water: [{ deg, km, s }]. Picks the 40-degree slice with the most good water, counting nearer water more.
+  function lookDirection(water) {
+    let best = null
+    for (let deg = 0; deg < 360; deg += 5) {
+      let sum = 0, off = 0, km = 0
+      for (const w of water) { const t = turn(deg, w.deg); if (Math.abs(t) > 20) continue
+        const v = w.s * Math.exp(-w.km / 5) * Math.cos(t * Math.PI / 60); sum += v; off += t * v; km += w.km * v }
+      if (sum > 0 && (!best || sum > best.sum)) best = { sum, deg: (deg + off / sum + 360) % 360, km: km / sum }
+    }
+    return best
+  }
+  // Hawaii's compass north sits about 9.5 degrees east of true north.
+  function heading(e, screenAngle) {
+    const raw = e.webkitCompassHeading != null ? e.webkitCompassHeading : e.absolute && e.alpha != null ? 360 - e.alpha : null
+    return raw == null ? null : (raw + 9.5 + screenAngle + 360) % 360
+  }
+  root.Score = { bestWindow, turn, compassWord, lookDirection, heading, recentSightings, stillRecent, viewing, word, season, reasons, dayShift, ago }
 })(typeof window === 'undefined' ? globalThis : window)

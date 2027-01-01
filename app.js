@@ -18,17 +18,19 @@
   }
   const mixes = new Map(); const mixOf = c => { let m = mixes.get(c); if (!m) mixes.set(c, m = nearest(latOf(c), lonOf(c))); return m }
 
-  // Sea cells within about 5 miles of a lookout that land does not hide.
-  for (const L of window.LOOKOUTS) {
-    L.cells = []
+  // Sea cells within about 5 miles of a place that land does not hide.
+  function visibleFrom(lat, lon) {
+    const out = []
     for (const c of active) {
-      const dy = (latOf(c) - L.lat) * 111, dx = (lonOf(c) - L.lon) * 103.8, km = Math.hypot(dx, dy)
+      const dy = (latOf(c) - lat) * 111, dx = (lonOf(c) - lon) * 103.8, km = Math.hypot(dx, dy)
       if (km > 8) continue
       let clear = true
-      for (let d = 1.5; d < km - 0.5 && clear; d += 0.5) { const k = cellAt(L.lat + dy / 111 * d / km, L.lon + dx / 103.8 * d / km); if (k < 0 || !depth[k]) clear = false }
-      if (clear) L.cells.push(c)
+      for (let d = 1.5; d < km - 0.5 && clear; d += 0.5) { const k = cellAt(lat + dy / 111 * d / km, lon + dx / 103.8 * d / km); if (k < 0 || !depth[k]) clear = false }
+      if (clear) out.push(c)
     }
+    return out
   }
+  for (const L of window.LOOKOUTS) L.cells = visibleFrom(L.lat, L.lon)
 
   let fc = null, shift = 0
   const hawaiiDay = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Pacific/Honolulu' }).format(new Date()), today = hawaiiDay()
@@ -42,9 +44,10 @@
   }
 
   // Forecast hours start at midnight on saved.today, which may be days ago when there is no signal.
+  const spotCache = new Map()
   const KEY = 'whalespotter-forecast', HOUR = 36e5
   let saved = null
-  function useForecast(f) { saved = f; fc = f.fc; shift = S.dayShift(f.today, today) * 24 }
+  function useForecast(f) { saved = f; fc = f.fc; shift = S.dayShift(f.today, today) * 24; spotCache.clear() }
   function savedForecast() { try { const c = JSON.parse(localStorage.getItem(KEY)); return c && c.fc && c.fc.length === W.points.length ? c : null } catch { return null } }
   async function fetchForecast() {
     const q = `latitude=${W.points.map(p => p[0])}&longitude=${W.points.map(p => p[1])}&timezone=Pacific%2FHonolulu&forecast_days=7&cell_selection=sea`
@@ -77,8 +80,104 @@
   const cellsIn = Object.fromEntries(Object.entries(views).map(([k, [[a, b], [c, d]]]) => [k, active.filter(q => latOf(q) >= a && latOf(q) <= c && lonOf(q) >= b && lonOf(q) <= d)]))
   const bestOf = k => { const v = cellsIn[k].map(whaleAt).sort((x, y) => x - y); return v[Math.floor(v.length * 0.99)] || 0 }
   let se
-  const whaleAt = c => (layers[se.a][c] * (1 - se.t) + layers[se.b][c] * se.t) / 255 * se.presence
-  const spotScore = (L, t) => { let s = 0; for (const c of L.cells) { const w = at(mixOf(c), t); s += whaleAt(c) * (w ? S.viewing(w) : 1) } return L.cells.length ? s / L.cells.length * (L.high ? 1 : 0.85) : 0 }
+  const whaleIn = (q, c) => (layers[q.a][c] * (1 - q.t) + layers[q.b][c] * q.t) / 255 * q.presence
+  const whaleAt = c => whaleIn(se, c)
+  const seasons = Array.from({ length: 7 }, (_, d) => S.season(dateOf(d), W.periods))
+  const spotScore = (L, t) => {
+    const key = L.name + t
+    if (spotCache.has(key)) return spotCache.get(key)
+    const q = seasons[Math.floor(t / 24)]; let s = 0
+    for (const c of L.cells) { const w = at(mixOf(c), t); s += whaleIn(q, c) * (w ? S.viewing(w) : 1) }
+    s = L.cells.length ? s / L.cells.length * (L.high ? 1 : 0.85) : 0
+    spotCache.set(key, s); return s
+  }
+  const hawaiiHour = () => +new Intl.DateTimeFormat('en-US', { timeZone: 'Pacific/Honolulu', hour: 'numeric', hourCycle: 'h23' }).format(new Date())
+  const hasForecast = d => !!at(mixOf(active[0]), d * 24 + 12)
+  const windowScore = (L, d, h) => hasForecast(d) ? spotScore(L, d * 24 + h) : null
+  const spotsOn = isl => window.LOOKOUTS.filter(l => isl === 'All islands' || l.island === isl)
+  const dayName = (d, style) => d === 0 ? 'Today' : d === 1 && style === 'long' ? 'Tomorrow' : dateOf(d).toLocaleDateString('en-US', { timeZone: 'UTC', weekday: style })
+  const hours = h => `${h % 12 || 12}${(h < 12) === (h + 2 < 12) ? '' : h < 12 ? ' am' : ' pm'} to ${clock(h + 2)}`
+  function goTo(d, h) { stopPlay(); map.closePopup(); $('day').value = d; $('hour').value = h; render() }
+
+  function showPlan() {
+    const isl = $('island').value, spots = spotsOn(isl), now = hawaiiHour() + 1, all = [0, 1, 2, 3, 4, 5, 6]
+    const best = S.bestWindow(spots, all, now, windowScore)
+    $('best').hidden = !best
+    if (best) {
+      const l = best.place, w = at(nearest(l.lat, l.lon), best.day * 24 + best.hour), poor = S.word(best.score) === 'Poor'
+      $('best').innerHTML = `<small>${poor ? 'Slim pickings this week, but your best bet is' : 'Your best bet this week'}</small><strong>${l.name}</strong><span>${dayName(best.day, 'long')}, ${hours(best.hour)} · ${S.word(best.score)} odds</span><small>${S.reasons(0, w).pop().replace(/^./, x => x.toUpperCase())}. ${l.note || ''}</small><div><button type="button">Show me</button><a href="https://www.google.com/maps/dir/?api=1&destination=${l.lat},${l.lon}" target="_blank" rel="noopener">Directions</a></div>`
+      $('best').querySelector('button').onclick = () => { goTo(best.day, best.hour); map.setView([l.lat, l.lon], 11); openSpot(l) }
+    }
+    $('week').replaceChildren(...all.map(d => {
+      const b = document.createElement('button'), x = S.bestWindow(spots, [d], now, windowScore), word = x ? S.word(x.score) : hasForecast(d) ? 'Done' : 'None'
+      b.type = 'button'; b.className = word.toLowerCase(); b.dataset.day = d
+      b.innerHTML = `<span>${dayName(d, 'short')}</span><b>${word}</b>`
+      b.setAttribute('aria-label', x ? `${dayName(d, 'long')}: ${word}, best ${hours(x.hour)} at ${x.place.name}` : `${dayName(d, 'long')}: ${word === 'Done' ? 'daylight is over' : 'no forecast'}`)
+      b.onclick = () => goTo(d, x ? x.hour : 9)
+      return b
+    }))
+    markDay()
+  }
+  const markDay = () => { for (const b of $('week').children) b.setAttribute('aria-pressed', b.dataset.day === $('day').value) }
+
+  // Play runs the glow through the day, then goes back to the hour you were on.
+  let playing = null
+  function stopPlay() { if (!playing) return; clearInterval(playing.timer); playing = null; $('play').textContent = '▶ Play the day' }
+  function play() {
+    if (playing) return stopPlay()
+    const back = $('hour').value; let h = 6
+    map.closePopup(); $('play').textContent = '■ Stop'
+    const tick = () => { if (h > 18) { stopPlay(); $('hour').value = back } else $('hour').value = h++; render() }
+    playing = { timer: setInterval(tick, 450) }; tick()
+  }
+  $('play').onclick = play
+
+  // "Look this way": points from where you stand to the best water in view. Your location never leaves the phone.
+  let lookOff = null
+  function closeLook() { if (lookOff) lookOff(); lookOff = null; $('look').hidden = true; $('lookBtn').focus() }
+  async function look() {
+    stopPlay(); closeLook(); $('look').hidden = false; $('lookClose').focus()
+    $('arrow').hidden = true; $('lookTitle').textContent = 'Finding you…'; $('lookText').textContent = $('lookFrom').textContent = ''
+    let target = null, turned = 0, seenCompass = false, open = true
+    const onTurn = e => {
+      const head = S.heading(e, (screen.orientation && screen.orientation.angle) || 0)
+      if (head == null || !target) return
+      seenCompass = true
+      const t = S.turn(head, target.deg); turned += S.turn(turned, t)
+      $('arrow').hidden = false; $('arrow').style.transform = `rotate(${turned}deg)`
+      $('look').classList.toggle('on', Math.abs(t) < 15)
+      $('lookTitle').textContent = Math.abs(t) < 15 ? 'Look right here!' : t > 0 ? 'Turn right' : 'Turn left'
+    }
+    const kind = 'ondeviceorientationabsolute' in window ? 'deviceorientationabsolute' : 'deviceorientation'
+    lookOff = () => { open = false; removeEventListener(kind, onTurn); $('look').classList.remove('on') }
+    // iPhones only allow this question straight after a tap, so it comes before finding your location.
+    const D = window.DeviceOrientationEvent
+    if (D && D.requestPermission) { try { await D.requestPermission() } catch {} }
+    if (!open) return
+    addEventListener(kind, onTurn)
+    const me = await new Promise(r => { setTimeout(() => r(null), 15000); navigator.geolocation ? navigator.geolocation.getCurrentPosition(p => r(p.coords), () => r(null), { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }) : r(null) })
+    if (!open) return
+    const h = hawaiiHour()
+    const aim = (cells, lat, lon) => S.lookDirection(cells.map(c => {
+      const dy = (latOf(c) - lat) * 111, dx = (lonOf(c) - lon) * 103.8, w = at(mixOf(c), h)
+      return { deg: (Math.atan2(dx, dy) * 180 / Math.PI + 360) % 360, km: Math.hypot(dx, dy), s: whaleIn(seasons[0], c) * (w ? S.viewing({ ...w, day: 1 }) : 1) }
+    }))
+    let from = ''
+    if (me) { target = aim(visibleFrom(me.latitude, me.longitude), me.latitude, me.longitude); from = 'From where you’re standing.' }
+    if (!target) {
+      const b = S.bestWindow(spotsOn($('island').value), [0, 1, 2, 3, 4, 5, 6], h + 1, windowScore), l = b ? b.place : spotsOn($('island').value)[0]
+      target = aim(l.cells, l.lat, l.lon)
+      from = `${me ? 'You’re not near Hawaii’s whale water' : 'Couldn’t get your location'}, so this is the view from ${l.name}.`
+    }
+    if (!target) { $('lookTitle').textContent = 'No whale water in view'; return }
+    const miles = Math.max(1, Math.round(target.km / 1.609))
+    $('lookFrom').textContent = from
+    $('lookText').textContent = `Face ${S.compassWord(target.deg)} and scan about ${miles} mile${miles === 1 ? '' : 's'} out. Look for a puff of mist.`
+    $('lookTitle').textContent = `Look ${S.compassWord(target.deg)}`
+    setTimeout(() => { if (open && !seenCompass) $('lookFrom').textContent = from + ' No compass on this device, so there’s no arrow.' }, 2500)
+  }
+  $('lookBtn').onclick = look; $('lookClose').onclick = closeLook
+  addEventListener('keydown', e => { if (e.key === 'Escape' && !$('look').hidden) closeLook() })
   const clock = h => `${h % 12 || 12} ${h < 12 ? 'am' : 'pm'}`
   const markers = window.LOOKOUTS.map(L_ => L.circleMarker([L_.lat, L_.lon], { radius: 7, color: '#fff', weight: 2, fillColor: '#10252d', fillOpacity: 1 }).addTo(map).on('click', e => { L.DomEvent.stopPropagation(e); openSpot(L_) }))
   const popup = (ll, title, s, why) => L.popup().setLatLng(ll).setContent(`<strong>${title}: ${S.word(s)} odds</strong><ul>${why.map(w => `<li>${w}</li>`).join('')}</ul>`).openOn(map)
@@ -102,7 +201,7 @@
     for (let r = 0, p = 0; r < H; r++) for (let i = 0; i < nx; i++, p += 4) { const k = colors[Math.min(255, Math.round(score[rowOf[r] * nx + i] * boost))]; img.data[p] = k[0]; img.data[p + 1] = k[1]; img.data[p + 2] = k[2]; img.data[p + 3] = k[3] }
     ctx.putImageData(img, 0, 0)
     const ranked = window.LOOKOUTS.filter(l => isl === 'All islands' || l.island === isl).map(l => {
-      let best = [-1, 0]; for (let x = 6; x <= 18; x++) { const v = spotScore(l, d * 24 + x); if (v > best[0]) best = [v, x] }
+      let best = [-1, 0]; for (let x = 7; x <= 16; x++) { const v = spotScore(l, d * 24 + x); if (v > best[0]) best = [v, x] }
       return { l, s: spotScore(l, T), best }
     }).sort((a, b) => b.s - a.s || b.best[0] - a.best[0]).slice(0, 5)
     $('list').replaceChildren(...ranked.map(({ l, s, best }) => {
@@ -117,8 +216,8 @@
   map.on('click', e => { const c = cellAt(e.latlng.lat, e.latlng.lng); if (c < 0 || !depth[c]) return map.closePopup()
     popup(e.latlng, 'This water', score[c], S.reasons(whaleAt(c), at(mixOf(c), T), depthM(c), counts[c])) })
   let queued; const soon = () => { cancelAnimationFrame(queued); queued = requestAnimationFrame(render) }
-  $('day').oninput = $('hour').oninput = () => { map.closePopup(); soon() }
-  $('island').onchange = () => { map.closePopup(); map.fitBounds(views[$('island').value]); soon(); showSeen() }
+  $('day').oninput = $('hour').oninput = () => { stopPlay(); map.closePopup(); soon(); markDay() }
+  $('island').onchange = () => { map.closePopup(); map.fitBounds(views[$('island').value]); stopPlay(); soon(); showSeen(); showPlan() }
   map.fitBounds(views['Oʻahu'])
   // "Seen lately" dots from iNaturalist. These never change the glow.
   const SEEN = 'whalespotter-seen', dots = L.layerGroup().addTo(map)
@@ -150,10 +249,10 @@
 
   const old = savedForecast()
   if (old) useForecast(old)
-  render(); showSeen()
+  render(); showSeen(); showPlan()
   if (!old) $('status').textContent = 'Loading the forecast…'
   const refresh = () => { if (saved && saved.today === today && Date.now() - saved.at < HOUR) return
-    fetchForecast().then(f => { useForecast(f); render() }).catch(() => { if (!saved) $('status').textContent = 'Couldn’t load the weather, so this shows only where whales gather.' }) }
+    fetchForecast().then(f => { useForecast(f); render(); showPlan() }).catch(() => { if (!saved) $('status').textContent = 'Couldn’t load the weather, so this shows only where whales gather.' }) }
   refresh(); refreshSeen()
   addEventListener('online', () => { refresh(); refreshSeen() })
   // A home-screen app can sit open for days: start over on a new day, otherwise just freshen the weather.

@@ -6,9 +6,12 @@
 <div id="map"></div>
 <section id="panel">
   <header><h1>Whalespotter</h1><select id="island" aria-label="Island"><option>All islands</option><option>Maui</option><option selected>Oʻahu</option><option>Kauaʻi</option><option>Big Island</option></select></header>
+  <div id="best" hidden></div>
+  <div id="week" role="group" aria-label="Best odds each day"></div>
   <p id="when"></p>
   <label>Day <input id="day" type="range" min="0" max="6" value="0"></label>
   <label>Hour <input id="hour" type="range" min="5" max="20" value="9"></label>
+  <div id="tools"><button id="play" type="button">▶ Play the day</button><button id="lookBtn" type="button">Look this way</button></div>
   <div id="legend"><span>Worse odds</span><i></i><span>Better odds</span></div>
   <p id="scale"></p>
   <p id="seen"></p>
@@ -16,6 +19,13 @@
   <ol id="list"></ol>
   <footer>A guess from past sightings, depth and weather, not live whale tracking. Obey posted signs.<br>Sightings: OBIS, including <a href="https://happywhale.com">Happywhale</a> and iNaturalist (CC BY-NC). Oʻahu counts: NOAA Sanctuary Ocean Count. Depth: NOAA ETOPO 2022. Weather: <a href="https://open-meteo.com">Open-Meteo</a> (CC BY).</footer>
 </section>
+<div id="look" role="dialog" aria-modal="true" aria-labelledby="lookTitle" hidden>
+  <h2 id="lookTitle" aria-live="polite"></h2>
+  <svg id="arrow" viewBox="0 0 100 100" aria-hidden="true"><path d="M50 6 82 88 50 70 18 88Z"/></svg>
+  <p id="lookText"></p><p id="lookFrom"></p>
+  <small>Hold your phone flat and stand still while you turn. Phone compasses can be well off, so sweep slowly to both sides.</small>
+  <button id="lookClose" type="button">Close</button>
+</div>
 <script>if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js')</script>
 <script src="vendor/leaflet.js"></script><script src="data/whales.js"></script><script src="lookouts.js"></script><script src="score.js"></script><script src="app.js"></script>
 </body></html>

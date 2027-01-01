@@ -37,3 +37,17 @@ test('recent sightings drop old, vague, hidden and broken reports', () => {
   const { recentSightings, stillRecent } = globalThis.Score, got = recentSightings([ok, ...bad, { ...ok, id: 2, positional_accuracy: null, quality_grade: 'needs_id' }], '2027-02-12')
   assert.deepEqual(got.map(x => [x.id, x.confirmed]), [[1, true], [2, false]])
   assert.equal(stillRecent(got, '2027-02-20').length, 0) })
+test('best window picks the top place, skips gone hours and missing forecasts, and ends by 5 pm', () => {
+  const { bestWindow } = globalThis.Score, flat = (p, d, h) => d === 3 ? null : p === 'b' ? 0.5 : 0.2
+  const got = bestWindow(['a', 'b'], [0, 1, 2, 3], 11, flat); assert.deepEqual([got.place, got.day, got.hour], ['b', 0, 11])
+  assert.equal(bestWindow(['a'], [0], 16, flat), null); assert.equal(bestWindow(['a'], [3], 0, flat), null)
+  assert.equal(bestWindow(['a'], [1], 0, (p, d, h) => h / 100).hour, 15) })
+test('look direction finds the good water, even across north', () => {
+  const { lookDirection, turn, compassWord } = globalThis.Score
+  const got = lookDirection([{ deg: 355, km: 3, s: 1 }, { deg: 5, km: 3, s: 1 }, { deg: 180, km: 3, s: 0.5 }])
+  assert.ok(Math.abs(turn(0, got.deg)) < 3); assert.ok(Math.abs(got.km - 3) < 0.01)
+  assert.equal(lookDirection([]), null); assert.equal(compassWord(350), 'north'); assert.equal(compassWord(90), 'east'); assert.equal(turn(350, 10), 20) })
+test('compass reads iPhone and Android and ignores phones without one', () => {
+  const { heading } = globalThis.Score
+  assert.equal(heading({ webkitCompassHeading: 80.5 }, 0), 90); assert.equal(heading({ absolute: true, alpha: 270 }, 0), 99.5)
+  assert.equal(heading({ absolute: false, alpha: 270 }, 0), null); assert.equal(heading({ absolute: true, alpha: null }, 0), null) })
