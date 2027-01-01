@@ -7,7 +7,7 @@ select{font-size:16px;padding:8px;border-radius:8px;background:#1b3640;color:inh
 #when{font-weight:600;margin:10px 0 4px}label{display:flex;align-items:center;gap:10px}input[type=range]{flex:1;height:32px;accent-color:#ffc857}
 #legend{display:flex;gap:8px;align-items:center;font-size:12px;margin:6px 0}#legend i{flex:1;height:8px;border-radius:4px;background:linear-gradient(90deg,#1d6f8a,#2ec4b6,#ffe066,#ff8c42,#e23654)}
 #status{color:#ffc857;margin:6px 0;min-height:0}#status:empty{display:none}
-#scale{font-size:12px;color:#b4cad0;margin:4px 0}#scale:empty{display:none}
+#scale,#seen{font-size:12px;color:#b4cad0;margin:4px 0}#scale:empty,#seen:empty{display:none}#seen i{display:inline-block;width:10px;height:10px;border-radius:50%;background:#ff5fd2;border:1px solid #fff;margin-right:5px}
 ol{list-style:none;padding:0;margin:8px 0}li button{width:100%;text-align:left;font:inherit;color:inherit;background:#18323c;border:0;border-radius:10px;padding:10px 12px;margin-bottom:8px;cursor:pointer}
 li button:focus-visible{outline:2px solid #ffc857}li b{display:flex;justify-content:space-between;gap:8px}li small{display:block;color:#b4cad0}
 footer{font-size:12px;color:#9db5bc}a{color:#8fdcd3}

@@ -39,5 +39,15 @@
   }
   const dayShift = (from, to) => Math.round((Date.parse(to + 'T00:00Z') - Date.parse(from + 'T00:00Z')) / 864e5)
   const ago = ms => { const h = Math.round(ms / 36e5); return h < 24 ? `${h} hour${h === 1 ? '' : 's'} ago` : `${Math.round(h / 24)} day${Math.round(h / 24) === 1 ? '' : 's'} ago` }
-  root.Score = { viewing, word, season, reasons, dayShift, ago }
+  // iNaturalist reports from the past week that are placed well enough to map.
+  function recentSightings(results, today) {
+    return results.flatMap(x => {
+      const [lat, lon] = String(x.location || '').split(',').map(Number), age = dayShift(x.observed_on || '', today), id = Number(x.id)
+      if (!x.location || !Number.isFinite(lat) || !Number.isFinite(lon) || !Number.isInteger(id) || !(age >= 0 && age <= 7)) return []
+      if (x.obscured || x.positional_accuracy > 5000) return []
+      return [{ id, lat, lon, date: x.observed_on, confirmed: x.quality_grade === 'research' }]
+    })
+  }
+  const stillRecent = (list, today) => list.filter(x => { const age = dayShift(x.date, today); return age >= 0 && age <= 7 })
+  root.Score = { recentSightings, stillRecent, viewing, word, season, reasons, dayShift, ago }
 })(typeof window === 'undefined' ? globalThis : window)

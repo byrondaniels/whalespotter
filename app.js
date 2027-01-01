@@ -118,16 +118,44 @@
     popup(e.latlng, 'This water', score[c], S.reasons(whaleAt(c), at(mixOf(c), T), depthM(c), counts[c])) })
   let queued; const soon = () => { cancelAnimationFrame(queued); queued = requestAnimationFrame(render) }
   $('day').oninput = $('hour').oninput = () => { map.closePopup(); soon() }
-  $('island').onchange = () => { map.closePopup(); map.fitBounds(views[$('island').value]); soon() }
+  $('island').onchange = () => { map.closePopup(); map.fitBounds(views[$('island').value]); soon(); showSeen() }
   map.fitBounds(views['Oʻahu'])
+  // "Seen lately" dots from iNaturalist. These never change the glow.
+  const SEEN = 'whalespotter-seen', dots = L.layerGroup().addTo(map)
+  let seen = null
+  function showSeen() {
+    if (!seen) return
+    const list = S.stillRecent(seen.list, today), isl = $('island').value, [[a, b], [c, d]] = views[isl]
+    dots.clearLayers()
+    for (const x of list) {
+      const when = new Date(x.date + 'T00:00Z').toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'long', month: 'short', day: 'numeric' })
+      L.circleMarker([x.lat, x.lon], { radius: 6, color: '#fff', weight: 1, fillColor: '#ff5fd2', fillOpacity: 1 }).addTo(dots).on('click', e => { L.DomEvent.stopPropagation(e)
+        L.popup().setLatLng([x.lat, x.lon]).setContent(`<strong>Humpback reported ${when}</strong><br>${x.confirmed ? 'Confirmed by other people' : 'Not confirmed yet'} on iNaturalist. The spot may be where the person stood.<br><a href="https://www.inaturalist.org/observations/${x.id}" target="_blank" rel="noopener">See the report</a>`).openOn(map) })
+    }
+    const n = list.filter(x => x.lat >= a && x.lat <= c && x.lon >= b && x.lon <= d).length, age = Date.now() - seen.at
+    $('seen').innerHTML = `<i></i>${n} seen ${isl === 'All islands' ? 'across the islands' : 'around ' + isl} in the past week${age > 3 * HOUR ? `, as of ${S.ago(age)}` : ''}. Many whales never get reported.`
+  }
+  async function refreshSeen() {
+    if (seen && Date.now() - seen.at < HOUR) return
+    const from = new Date(Date.parse(today + 'T00:00Z') - 7 * 864e5).toISOString().slice(0, 10)
+    try {
+      const r = await fetch(`https://api.inaturalist.org/v1/observations?taxon_id=41566&nelat=22.5&nelng=-154.6&swlat=18.7&swlng=-160.6&d1=${from}&quality_grade=needs_id,research&per_page=200`, { signal: AbortSignal.timeout(20000) })
+      if (!r.ok) throw new Error(r.status)
+      seen = { at: Date.now(), list: S.recentSightings((await r.json()).results, today) }
+      try { localStorage.setItem(SEEN, JSON.stringify(seen)) } catch {}
+      showSeen()
+    } catch { if (!seen) $('seen').textContent = 'Couldn’t load recent sightings.' }
+  }
+  try { const c = JSON.parse(localStorage.getItem(SEEN)); if (c && Array.isArray(c.list)) seen = c } catch {}
+
   const old = savedForecast()
   if (old) useForecast(old)
-  render()
+  render(); showSeen()
   if (!old) $('status').textContent = 'Loading the forecast…'
   const refresh = () => { if (saved && saved.today === today && Date.now() - saved.at < HOUR) return
     fetchForecast().then(f => { useForecast(f); render() }).catch(() => { if (!saved) $('status').textContent = 'Couldn’t load the weather, so this shows only where whales gather.' }) }
-  refresh()
-  addEventListener('online', refresh)
+  refresh(); refreshSeen()
+  addEventListener('online', () => { refresh(); refreshSeen() })
   // A home-screen app can sit open for days: start over on a new day, otherwise just freshen the weather.
-  document.addEventListener('visibilitychange', () => { if (document.hidden) return; if (hawaiiDay() !== today) location.reload(); else refresh() })
+  document.addEventListener('visibilitychange', () => { if (document.hidden) return; if (hawaiiDay() !== today) location.reload(); else { refresh(); refreshSeen() } })
 })()

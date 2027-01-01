@@ -31,3 +31,9 @@ test('an old saved forecast lines up with the right day', () => {
   const { dayShift, ago } = globalThis.Score
   assert.equal(dayShift('2027-01-30', '2027-02-02'), 3); assert.equal(dayShift('2027-02-02', '2027-02-02'), 0)
   assert.equal(ago(5 * 36e5), '5 hours ago'); assert.equal(ago(49 * 36e5), '2 days ago') })
+test('recent sightings drop old, vague, hidden and broken reports', () => {
+  const ok = { id: 1, observed_on: '2027-02-10', location: '21.3,-157.6', positional_accuracy: 20, obscured: false, quality_grade: 'research' }
+  const bad = [{ ...ok, observed_on: '2027-02-01' }, { ...ok, observed_on: null }, { ...ok, positional_accuracy: 66012 }, { ...ok, obscured: true }, { ...ok, location: null }, { ...ok, location: 'x,y' }, { ...ok, id: '<b>' }]
+  const { recentSightings, stillRecent } = globalThis.Score, got = recentSightings([ok, ...bad, { ...ok, id: 2, positional_accuracy: null, quality_grade: 'needs_id' }], '2027-02-12')
+  assert.deepEqual(got.map(x => [x.id, x.confirmed]), [[1, true], [2, false]])
+  assert.equal(stillRecent(got, '2027-02-20').length, 0) })
