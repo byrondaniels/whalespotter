@@ -1,0 +1,23 @@
+// Positions are from OpenStreetMap. high: you stand well above the water.
+window.LOOKOUTS = [
+  { name: 'Papawai Point', island: 'Maui', lat: 20.77448, lon: -156.53662, high: true },
+  { name: 'McGregor Point', island: 'Maui', lat: 20.77771, lon: -156.52301, high: true },
+  { name: 'Kapalua Coastal Trail', island: 'Maui', lat: 21.00134, lon: -156.6663, high: false },
+  { name: 'Hoʻokipa Beach Park', island: 'Maui', lat: 20.93442, lon: -156.35584, high: false },
+  { name: 'Wailea Beach', island: 'Maui', lat: 20.68095, lon: -156.44091, high: false },
+  { name: 'Makapuʻu Point', island: 'Oʻahu', lat: 21.311, lon: -157.64895, high: true },
+  { name: 'Hālona Blowhole Lookout', island: 'Oʻahu', lat: 21.28229, lon: -157.67676, high: true },
+  { name: 'Lānaʻi Lookout', island: 'Oʻahu', lat: 21.27637, lon: -157.68554, high: true },
+  { name: 'Diamond Head Lighthouse', island: 'Oʻahu', lat: 21.25571, lon: -157.80949, high: true },
+  { name: 'Shark’s Cove', island: 'Oʻahu', lat: 21.65129, lon: -158.06235, high: false },
+  { name: 'Turtle Bay', island: 'Oʻahu', lat: 21.70532, lon: -157.997, high: false },
+  { name: 'Lāʻie Point', island: 'Oʻahu', lat: 21.6483, lon: -157.91279, high: true },
+  { name: 'Keawaʻula (Yokohama Bay)', island: 'Oʻahu', lat: 21.55596, lon: -158.24943, high: false },
+  { name: 'Mākaha Beach', island: 'Oʻahu', lat: 21.47705, lon: -158.22151, high: false },
+  { name: 'Kahe Point', island: 'Oʻahu', lat: 21.35184, lon: -158.13062, high: false },
+  { name: 'Kīlauea Lighthouse', island: 'Kauaʻi', lat: 22.2317, lon: -159.402, high: true, note: 'Needs a timed reservation; open only some days.' },
+  { name: 'Poʻipū Beach Park', island: 'Kauaʻi', lat: 21.87316, lon: -159.45287, high: false },
+  { name: 'Puʻukoholā Heiau', island: 'Big Island', lat: 20.02802, lon: -155.82112, high: true, note: 'Check opening hours.' },
+  { name: 'Lapakahi State Historical Park', island: 'Big Island', lat: 20.16927, lon: -155.89755, high: false, note: 'Check opening hours.' },
+  { name: 'Māhukona Beach Park', island: 'Big Island', lat: 20.18352, lon: -155.90036, high: false },
+]
