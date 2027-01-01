@@ -51,3 +51,10 @@ test('compass reads iPhone and Android and ignores phones without one', () => {
   const { heading } = globalThis.Score
   assert.equal(heading({ webkitCompassHeading: 80.5 }, 0), 90); assert.equal(heading({ absolute: true, alpha: 270 }, 0), 99.5)
   assert.equal(heading({ absolute: false, alpha: 270 }, 0), null); assert.equal(heading({ absolute: true, alpha: null }, 0), null) })
+test('animal reports keep blurred places off the map and out of nearby lists', () => {
+  const { animalReports, tally, nearby, esc } = globalThis.Score
+  const row = (id, o) => ({ id, observed_on: '2027-02-10', location: '21.31,-157.65', taxon: { name: 'Sula sula', preferred_common_name: 'Red-footed Booby' }, ...o })
+  const got = animalReports([row(1), row(2), row(3, { obscured: true }), row(4, { positional_accuracy: 9000 }), row(5, { location: null }), row('x'), row(6, { location: '19.5,-155.5' })], 'birds')
+  assert.deepEqual(got.map(x => [x.id, x.hidden]), [[1, false], [2, false], [3, true], [4, true], [6, false]])
+  assert.deepEqual(tally(nearby(got, 21.311, -157.649, 5)), [['Red-footed Booby', 2]])
+  assert.equal(esc('<b>"'), '&#60;b&#62;&#34;') })

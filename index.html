@@ -3,9 +3,11 @@
 <title>Whalespotter</title><link rel="icon" href="icon.png"><link rel="apple-touch-icon" href="icon.png"><link rel="manifest" href="manifest.json"><meta name="theme-color" content="#10252d">
 <link rel="stylesheet" href="vendor/leaflet.css"><link rel="stylesheet" href="style.css"></head>
 <body>
-<div id="map"></div>
+<div id="mapWrap"><div id="map"></div><div id="modes" role="group" aria-label="Animal"></div></div>
 <section id="panel">
   <header><h1>Whalespotter</h1><select id="island" aria-label="Island"><option>All islands</option><option>Maui</option><option selected>Oʻahu</option><option>Kauaʻi</option><option>Big Island</option></select></header>
+  <div id="critters" hidden></div>
+  <div id="whales">
   <div id="best" hidden></div>
   <div id="week" role="group" aria-label="Best odds each day"></div>
   <p id="when"></p>
@@ -17,6 +19,7 @@
   <p id="seen"></p>
   <p id="status" role="status"></p>
   <ol id="list"></ol>
+  </div>
   <footer>A guess from past sightings, depth and weather, not live whale tracking. Obey posted signs.<br>Sightings: OBIS, including <a href="https://happywhale.com">Happywhale</a> and iNaturalist (CC BY-NC). Oʻahu counts: NOAA Sanctuary Ocean Count. Depth: NOAA ETOPO 2022. Weather: <a href="https://open-meteo.com">Open-Meteo</a> (CC BY).</footer>
 </section>
 <div id="look" role="dialog" aria-modal="true" aria-labelledby="lookTitle" hidden>
@@ -27,5 +30,5 @@
   <button id="lookClose" type="button">Close</button>
 </div>
 <script>if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js')</script>
-<script src="vendor/leaflet.js"></script><script src="data/whales.js"></script><script src="lookouts.js"></script><script src="score.js"></script><script src="app.js"></script>
+<script src="vendor/leaflet.js"></script><script src="data/whales.js"></script><script src="lookouts.js"></script><script src="critters.js"></script><script src="score.js"></script><script src="app.js"></script>
 </body></html>

@@ -85,5 +85,19 @@
     const raw = e.webkitCompassHeading != null ? e.webkitCompassHeading : e.absolute && e.alpha != null ? 360 - e.alpha : null
     return raw == null ? null : (raw + 9.5 + screenAngle + 360) % 360
   }
-  root.Score = { bestWindow, turn, compassWord, lookDirection, heading, recentSightings, stillRecent, viewing, word, season, reasons, dayShift, ago }
+  // Shrinks an iNaturalist reply to what the page needs. hidden means the place was blurred to protect the animal.
+  function animalReports(results, group) {
+    return results.flatMap(x => {
+      const [lat, lon] = String(x.location || '').split(',').map(Number), id = Number(x.id), t = x.taxon || {}
+      if (!x.location || !Number.isFinite(lat) || !Number.isFinite(lon) || !Number.isInteger(id) || !/^\d{4}-\d\d-\d\d$/.test(x.observed_on || '')) return []
+      return [{ id, group, lat, lon, date: x.observed_on, name: t.preferred_common_name || t.name || 'Animal', hidden: !!x.obscured || x.positional_accuracy > 2000 }]
+    })
+  }
+  function tally(list) {
+    const n = new Map(); for (const x of list) n.set(x.name, (n.get(x.name) || 0) + 1)
+    return [...n].sort((a, b) => b[1] - a[1])
+  }
+  const nearby = (list, lat, lon, km) => list.filter(x => !x.hidden && Math.hypot((x.lat - lat) * 111, (x.lon - lon) * 103.5) <= km)
+  const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`)
+  root.Score = { animalReports, tally, nearby, esc, bestWindow, turn, compassWord, lookDirection, heading, recentSightings, stillRecent, viewing, word, season, reasons, dayShift, ago }
 })(typeof window === 'undefined' ? globalThis : window)

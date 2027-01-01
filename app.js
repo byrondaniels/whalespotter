@@ -60,6 +60,7 @@
     return f
   }
 
+  const POP = { autoPanPaddingTopLeft: [10, 62], autoPanPaddingBottomRight: [10, 10] } // keeps pop-ups clear of the animal buttons
   const map = L.map('map', { minZoom: 6, maxZoom: 14 }).setView([20.8, -156.6], 9)
   L.tileLayer('https://basemap.nationalmap.gov/arcgis/rest/services/USGSTopo/MapServer/tile/{z}/{y}/{x}', { className: 'base', crossOrigin: true, attribution: 'Map: USGS The National Map. Lookouts © OpenStreetMap contributors' }).addTo(map)
   const merc = lat => Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360)), unmerc = y => (2 * Math.atan(Math.exp(y)) - Math.PI / 2) * 180 / Math.PI
@@ -68,7 +69,7 @@
   const ctx = canvas.getContext('2d'), img = ctx.createImageData(nx, H)
   const rowOf = Array.from({ length: H }, (_, r) => Math.min(ny - 1, Math.max(0, Math.round((unmerc(merc(north) - (r + 0.5) / H * (merc(north) - merc(south))) - lat0) / step))))
   const Glow = L.ImageOverlay.extend({ _initImage() { this._image = canvas; L.DomUtil.addClass(canvas, 'leaflet-image-layer glow'); if (this._zoomAnimated) L.DomUtil.addClass(canvas, 'leaflet-zoom-animated'); canvas.onselectstart = canvas.onmousemove = () => false } })
-  new Glow('', [[south, west], [north, east]], { opacity: 0.8 }).addTo(map)
+  const glow = new Glow('', [[south, west], [north, east]], { opacity: 0.8 }).addTo(map)
 
   const stops = [[0, 29, 111, 138], [0.25, 46, 196, 182], [0.5, 255, 224, 102], [0.75, 255, 140, 66], [1, 226, 54, 84]]
   const colors = Array.from({ length: 256 }, (_, v) => { const x = v / 255; let k = 0; while (k < 3 && x > stops[k + 1][0]) k++
@@ -106,7 +107,7 @@
     if (best) {
       const l = best.place, w = at(nearest(l.lat, l.lon), best.day * 24 + best.hour), poor = S.word(best.score) === 'Poor'
       $('best').innerHTML = `<small>${poor ? 'Slim pickings this week, but your best bet is' : 'Your best bet this week'}</small><strong>${l.name}</strong><span>${dayName(best.day, 'long')}, ${hours(best.hour)} · ${S.word(best.score)} odds</span><small>${S.reasons(0, w).pop().replace(/^./, x => x.toUpperCase())}. ${l.note || ''}</small><div><button type="button">Show me</button><a href="https://www.google.com/maps/dir/?api=1&destination=${l.lat},${l.lon}" target="_blank" rel="noopener">Directions</a></div>`
-      $('best').querySelector('button').onclick = () => { goTo(best.day, best.hour); map.setView([l.lat, l.lon], 11); openSpot(l) }
+      $('best').querySelector('button').onclick = () => { goTo(best.day, best.hour); map.setView([l.lat, l.lon], 11, { animate: false }); openSpot(l) }
     }
     $('week').replaceChildren(...all.map(d => {
       const b = document.createElement('button'), x = S.bestWindow(spots, [d], now, windowScore), word = x ? S.word(x.score) : hasForecast(d) ? 'Done' : 'None'
@@ -187,14 +188,15 @@
   $('lookBtn').onclick = look; $('lookClose').onclick = closeLook
   addEventListener('keydown', e => { if (e.key === 'Escape' && !$('look').hidden) closeLook() })
   const clock = h => `${h % 12 || 12} ${h < 12 ? 'am' : 'pm'}`
-  const markers = window.LOOKOUTS.map(L_ => L.circleMarker([L_.lat, L_.lon], { radius: 7, color: '#fff', weight: 2, fillColor: '#10252d', fillOpacity: 1 }).addTo(map).on('click', e => { L.DomEvent.stopPropagation(e); openSpot(L_) }))
-  const popup = (ll, title, s, why) => L.popup().setLatLng(ll).setContent(`<strong>${title}: ${S.word(s)} odds</strong><ul>${why.map(w => `<li>${w}</li>`).join('')}</ul>`).openOn(map)
+  const markers = window.LOOKOUTS.map(L_ => L.circleMarker([L_.lat, L_.lon], { radius: 7, color: '#fff', weight: 2, fillColor: '#10252d', fillOpacity: 1 }).on('click', e => { L.DomEvent.stopPropagation(e); openSpot(L_) }))
+  const spotMarks = L.layerGroup(markers).addTo(map)
+  const popup = (ll, title, s, why, more = '') => L.popup(POP).setLatLng(ll).setContent(`<strong>${title}: ${S.word(s)} odds</strong><ul>${why.map(w => `<li>${w}</li>`).join('')}</ul>${more}`).openOn(map)
   let T = 9
   function spotWhy(L_) {
     const whale = L_.cells.reduce((s, c) => s + whaleAt(c), 0) / (L_.cells.length || 1)
     return S.reasons(whale, at(nearest(L_.lat, L_.lon), T)).concat(L_.high ? 'high spot with a long view' : 'low spot, near the water', L_.note || [])
   }
-  const openSpot = L_ => popup([L_.lat, L_.lon], L_.name, spotScore(L_, T), spotWhy(L_))
+  const openSpot = L_ => popup([L_.lat, L_.lon], L_.name, spotScore(L_, T), spotWhy(L_), alsoHere(L_))
 
   function render() {
     const d = +$('day').value, h = +$('hour').value; T = d * 24 + h
@@ -215,17 +217,18 @@
     $('list').replaceChildren(...ranked.map(({ l, s, best }) => {
       const li = document.createElement('li'), b = document.createElement('button')
       b.innerHTML = `<b><span>${l.name}</span><span>${S.word(s)}</span></b><small>${spotWhy(l).slice(0, 2).join('; ')}.</small>${fc && at(nearest(l.lat, l.lon), d * 24 + 12) ? `<small>Best around ${clock(best[1])} (${S.word(best[0]).toLowerCase()})</small>` : ''}`
-      b.onclick = () => { map.setView([l.lat, l.lon], 11); openSpot(l) }
+      b.onclick = () => { map.setView([l.lat, l.lon], 11, { animate: false }); openSpot(l) }
       li.append(b); return li
     }))
     if (fc) { const age = Date.now() - saved.at, old = age > 3 * HOUR ? `No fresh weather yet. Using the forecast from ${S.ago(age)}. ` : '', w = at(nearest(map.getCenter().lat, map.getCenter().lng), T)
       $('status').textContent = old + (se.presence < 0.2 ? 'Humpbacks are mostly gone from Hawaii this time of year.' : !w ? 'It doesn’t reach this day, so this shows only where whales gather.' : !w.day ? 'It’s dark at this hour. Slide to daytime.' : '') }
   }
-  map.on('click', e => { const c = cellAt(e.latlng.lat, e.latlng.lng); if (c < 0 || !depth[c]) return map.closePopup()
+  map.on('click', e => { if (mode !== 'whales') return map.closePopup()
+    const c = cellAt(e.latlng.lat, e.latlng.lng); if (c < 0 || !depth[c]) return map.closePopup()
     popup(e.latlng, 'This water', score[c], S.reasons(whaleAt(c), at(mixOf(c), T), depthM(c), counts[c])) })
   let queued; const soon = () => { cancelAnimationFrame(queued); queued = requestAnimationFrame(render) }
   $('day').oninput = $('hour').oninput = () => { stopPlay(); map.closePopup(); soon(); markDay() }
-  $('island').onchange = () => { map.closePopup(); map.fitBounds(views[$('island').value]); stopPlay(); soon(); showSeen(); showPlan() }
+  $('island').onchange = () => { map.closePopup(); map.fitBounds(views[$('island').value]); stopPlay(); soon(); showSeen(); showPlan(); showCritters() }
   map.fitBounds(views['Oʻahu'])
   // "Seen lately" dots from iNaturalist. These never change the glow.
   const SEEN = 'whalespotter-seen', dots = L.layerGroup().addTo(map)
@@ -237,7 +240,7 @@
     for (const x of list) {
       const when = new Date(x.date + 'T00:00Z').toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'long', month: 'short', day: 'numeric' })
       L.circleMarker([x.lat, x.lon], { radius: 6, color: '#fff', weight: 1, fillColor: '#ff5fd2', fillOpacity: 1 }).addTo(dots).on('click', e => { L.DomEvent.stopPropagation(e)
-        L.popup().setLatLng([x.lat, x.lon]).setContent(`<strong>Humpback reported ${when}</strong><br>${x.confirmed ? 'Confirmed by other people' : 'Not confirmed yet'} on iNaturalist. The spot may be where the person stood.<br><a href="https://www.inaturalist.org/observations/${x.id}" target="_blank" rel="noopener">See the report</a>`).openOn(map) })
+        L.popup(POP).setLatLng([x.lat, x.lon]).setContent(`<strong>Humpback reported ${when}</strong><br>${x.confirmed ? 'Confirmed by other people' : 'Not confirmed yet'} on iNaturalist. The spot may be where the person stood.<br><a href="https://www.inaturalist.org/observations/${x.id}" target="_blank" rel="noopener">See the report</a>`).openOn(map) })
     }
     const n = list.filter(x => x.lat >= a && x.lat <= c && x.lon >= b && x.lon <= d).length, age = Date.now() - seen.at
     $('seen').innerHTML = `<i></i>${n} seen ${isl === 'All islands' ? 'across the islands' : 'around ' + isl} in the past week${age > 3 * HOUR ? `, as of ${S.ago(age)}` : ''}. Many whales never get reported.`
@@ -255,14 +258,77 @@
   }
   try { const c = JSON.parse(localStorage.getItem(SEEN)); if (c && Array.isArray(c.list)) seen = c } catch {}
 
+  // Turtles, seals, dolphins and birds from the past 30 days.
+  const C = window.CRITTERS, CRIT = 'whalespotter-critters', critDots = L.layerGroup(), DAYS30 = 30
+  let mode = 'whales', crit = null
+  const fresh = () => crit ? crit.list.filter(x => { const a = S.dayShift(x.date, today); return a >= 0 && a <= DAYS30 }) : []
+  const day = d => new Date(d + 'T00:00Z').toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' })
+  function alsoHere(l) {
+    if (!crit) return ''
+    const top = S.tally(S.nearby(fresh(), l.lat, l.lon, 5)).slice(0, 4)
+    return top.length ? `<p class="also"><b>Also reported within 3 miles this past month</b><br>${top.map(([n, k]) => `${S.esc(n)} (${k})`).join(', ')}</p>` : ''
+  }
+  function showCritters() {
+    if (mode === 'whales') return
+    const g = C[mode], isl = $('island').value, [[a, b], [c, d]] = views[isl], on = x => x.lat >= a && x.lat <= c && x.lon >= b && x.lon <= d
+    const all = fresh().filter(x => x.group === mode), here = all.filter(on), hidden = S.tally(here.filter(x => x.hidden)), open = S.tally(here.filter(x => !x.hidden))
+    critDots.clearLayers()
+    for (const x of all) if (!x.hidden) L.circleMarker([x.lat, x.lon], { radius: 6, color: '#fff', weight: 1, fillColor: g.color, fillOpacity: 1 }).addTo(critDots).on('click', e => { L.DomEvent.stopPropagation(e)
+      L.popup(POP).setLatLng([x.lat, x.lon]).setContent(`<strong>${S.esc(x.name)}</strong><br>Reported ${day(x.date)}<br><a href="https://www.inaturalist.org/observations/${x.id}" target="_blank" rel="noopener">See the report</a>`).openOn(map) })
+    const places = g.places.filter(p => isl === 'All islands' || p.island === isl)
+    const show = p => L.popup(POP).setLatLng([p.lat, p.lon]).setContent(`<strong>${p.name}</strong><br>${p.why}<br><a href="https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lon}" target="_blank" rel="noopener">Directions</a>`).openOn(map)
+    for (const p of g.places) L.marker([p.lat, p.lon], { title: p.name, alt: p.name, icon: L.divIcon({ className: 'star', html: '★', iconSize: [30, 30] }) }).bindTooltip(p.name, { permanent: true, direction: p.side || 'right', offset: p.side === 'bottom' ? [0, 12] : [12, 0], className: 'starName' }).addTo(critDots).on('click', () => show(p))
+    const where = isl === 'All islands' ? 'across the islands' : 'around ' + isl, line = t => t.slice(0, 6).map(([n, k]) => `${S.esc(n)} (${k})`).join(', ')
+    $('critters').innerHTML = `<h2>${g.label} ${where}</h2>` + (!crit ? '<p>Loading recent reports…</p>' : !here.length ? '<p>No reports in the past month.</p>' :
+      (open.length ? `<p><i style="background:${g.color}"></i>On the map, past month: ${line(open)}.</p>` : '') +
+      (hidden.length ? `<p>${open.length ? 'Also reported' : 'Reported in the past month'}, place kept vague: ${line(hidden)}. Exact spots are hidden to protect the animals, so they have no dots.</p>` : '')) +
+      `<p class="rule">${g.rule}</p>` + (places.length ? '<h3>★ Good places to look</h3>' : '')
+    const plan = g.plan && (isl === 'All islands' || isl === g.plan.island) ? g.plan : null
+    if (plan) {
+      const at = s => `${s.lat},${s.lon}`, end = plan.stops[plan.stops.length - 1], div = document.createElement('div')
+      div.className = 'plan'
+      div.innerHTML = `<h3>${plan.title}</h3><ol>${plan.stops.map(s => `<li><b>${s.name}</b><small>${s.when}. ${s.what}</small><a href="https://www.google.com/maps/dir/?api=1&destination=${at(s)}" target="_blank" rel="noopener">Directions</a></li>`).join('')}</ol><p>${plan.note}</p><a class="route" href="https://www.google.com/maps/dir/?api=1&destination=${at(end)}&waypoints=${plan.stops.slice(0, -1).map(at).join('%7C')}" target="_blank" rel="noopener">Directions for the whole day</a>`
+      $('critters').insertBefore(div, $('critters').querySelector('h3'))
+    }
+    for (const p of places) { const b = document.createElement('button'); b.type = 'button'; b.innerHTML = `<b>${p.name}</b><small>${p.why}</small>`; b.onclick = () => { map.setView([p.lat, p.lon], 12, { animate: false }); show(p) }; $('critters').append(b) }
+  }
+  function setMode(m) {
+    mode = m; stopPlay(); map.closePopup()
+    for (const l of [glow, spotMarks, dots]) m === 'whales' ? l.addTo(map) : l.remove()
+    m === 'whales' ? critDots.remove() : critDots.addTo(map)
+    $('whales').hidden = m !== 'whales'; $('critters').hidden = m === 'whales'
+    for (const b of $('modes').children) b.setAttribute('aria-pressed', b.dataset.mode === m)
+    map.fitBounds(views[$('island').value]); m === 'whales' ? render() : showCritters()
+  }
+  for (const [m, label] of [['whales', 'Whales'], ...Object.entries(C).map(([k, g]) => [k, g.label])]) {
+    const b = document.createElement('button'); b.type = 'button'; b.dataset.mode = m; b.textContent = label; b.setAttribute('aria-pressed', m === mode); b.onclick = () => setMode(m); $('modes').append(b)
+  }
+  async function refreshCritters() {
+    if (crit && Date.now() - crit.at < 6 * HOUR) return
+    const from = new Date(Date.parse(today + 'T00:00Z') - DAYS30 * 864e5).toISOString().slice(0, 10)
+    const get = async (k, g, page) => {
+      const r = await fetch(`https://api.inaturalist.org/v2/observations?nelat=22.5&nelng=-154.6&swlat=18.7&swlng=-160.6&quality_grade=needs_id,research&per_page=200&page=${page}&order_by=observed_on&d1=${from}&taxon_id=${g.ids}${g.without ? '&without_taxon_id=' + g.without : ''}&fields=(id:!t,observed_on:!t,location:!t,positional_accuracy:!t,obscured:!t,taxon:(name:!t,preferred_common_name:!t))`, { signal: AbortSignal.timeout(20000) })
+      if (!r.ok) throw new Error(r.status)
+      return S.animalReports((await r.json()).results, k)
+    }
+    try {
+      const jobs = Object.entries(C).flatMap(([k, g]) => Array.from({ length: g.pages }, (_, i) => get(k, g, i + 1)))
+      const ids = new Set(), list = (await Promise.all(jobs)).flat().filter(x => !ids.has(x.id) && ids.add(x.id))
+      crit = { at: Date.now(), list }
+      try { localStorage.setItem(CRIT, JSON.stringify(crit)) } catch {}
+      showCritters()
+    } catch { if (!crit && mode !== 'whales') $('critters').querySelector('p').textContent = 'Couldn’t load recent reports.' }
+  }
+  try { const c = JSON.parse(localStorage.getItem(CRIT)); if (c && Array.isArray(c.list)) crit = c } catch {}
+
   const old = savedForecast()
   if (old) useForecast(old)
   render(); showSeen(); showPlan()
   if (!old) $('status').textContent = 'Loading the forecast…'
   const refresh = () => { if (saved && saved.today === today && Date.now() - saved.at < HOUR) return
     fetchForecast().then(f => { useForecast(f); render(); showPlan() }).catch(() => { if (!saved) $('status').textContent = 'Couldn’t load the weather, so this shows only where whales gather.' }) }
-  refresh(); refreshSeen()
-  addEventListener('online', () => { refresh(); refreshSeen() })
+  refresh(); refreshSeen(); refreshCritters()
+  addEventListener('online', () => { refresh(); refreshSeen(); refreshCritters() })
   // A home-screen app can sit open for days: start over on a new day, otherwise just freshen the weather.
-  document.addEventListener('visibilitychange', () => { if (document.hidden) return; if (hawaiiDay() !== today) location.reload(); else { refresh(); refreshSeen() } })
+  document.addEventListener('visibilitychange', () => { if (document.hidden) return; if (hawaiiDay() !== today) location.reload(); else { refresh(); refreshSeen(); refreshCritters() } })
 })()
