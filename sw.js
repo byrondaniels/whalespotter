@@ -1,5 +1,5 @@
 // Keeps the page and viewed map tiles on the phone. Change VERSION whenever any page file changes.
-const VERSION = 'whalespotter-3', TILES = 'whalespotter-tiles', MAX_TILES = 800
+const VERSION = 'whalespotter-4', TILES = 'whalespotter-tiles', MAX_TILES = 800
 const FILES = ['./', 'index.html', 'style.css', 'app.js', 'score.js', 'lookouts.js', 'data/whales.js', 'vendor/leaflet.js', 'vendor/leaflet.css', 'icon.png', 'manifest.json']
 self.addEventListener('install', e => e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())))
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('whalespotter') && k !== VERSION && k !== TILES).map(k => caches.delete(k)))).then(() => self.clients.claim())))

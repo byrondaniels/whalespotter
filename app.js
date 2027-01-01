@@ -97,7 +97,7 @@
   const spotsOn = isl => window.LOOKOUTS.filter(l => isl === 'All islands' || l.island === isl)
   const dayName = (d, style) => d === 0 ? 'Today' : d === 1 && style === 'long' ? 'Tomorrow' : dateOf(d).toLocaleDateString('en-US', { timeZone: 'UTC', weekday: style })
   const hours = h => `${h % 12 || 12}${(h < 12) === (h + 2 < 12) ? '' : h < 12 ? ' am' : ' pm'} to ${clock(h + 2)}`
-  function goTo(d, h) { stopPlay(); map.closePopup(); $('day').value = d; $('hour').value = h; render() }
+  function goTo(d, h) { stopPlay(); map.closePopup(); $('day').value = d; $('hour').value = h; render(); markDay() }
 
   function showPlan() {
     const isl = $('island').value, spots = spotsOn(isl), now = hawaiiHour() + 1, all = [0, 1, 2, 3, 4, 5, 6]
@@ -120,17 +120,25 @@
   }
   const markDay = () => { for (const b of $('week').children) b.setAttribute('aria-pressed', b.dataset.day === $('day').value) }
 
-  // Play runs the glow through the day, then goes back to the hour you were on.
+  // Play runs the glow through the day or the week, then goes back to the time you were on.
+  const PLAY = { play: '▶ Play the day', playWeek: '▶ Play the week' }
   let playing = null
-  function stopPlay() { if (!playing) return; clearInterval(playing.timer); playing = null; $('play').textContent = '▶ Play the day' }
-  function play() {
-    if (playing) return stopPlay()
-    const back = $('hour').value; let h = 6
-    map.closePopup(); $('play').textContent = '■ Stop'
-    const tick = () => { if (h > 18) { stopPlay(); $('hour').value = back } else $('hour').value = h++; render() }
-    playing = { timer: setInterval(tick, 450) }; tick()
+  function stopPlay() { if (!playing) return; clearInterval(playing.timer); $(playing.id).textContent = PLAY[playing.id]; playing = null }
+  function play(id, frames) {
+    const was = playing, back = was ? was.back : [$('day').value, $('hour').value]
+    stopPlay()
+    if (was && was.id === id) return
+    map.closePopup(); $(id).textContent = '■ Stop'
+    const show = ([d, h]) => { $('day').value = d; $('hour').value = h; render(); markDay() }
+    const tick = () => { if (frames.length) show(frames.shift()); else { stopPlay(); show(back) } }
+    playing = { id, back, timer: setInterval(tick, 450) }; tick()
   }
-  $('play').onclick = play
+  $('play').onclick = () => play('play', Array.from({ length: 13 }, (_, i) => [$('day').value, 6 + i]))
+  // Daylight only, every two hours, so the week takes about 20 seconds without flashing dark each night.
+  $('playWeek').onclick = () => {
+    const days = [0, 1, 2, 3, 4, 5, 6], known = days.filter(hasForecast)
+    play('playWeek', (known.length ? known : days).flatMap(d => [7, 9, 11, 13, 15, 17].map(h => [d, h])))
+  }
 
   // "Look this way": points from where you stand to the best water in view. Your location never leaves the phone.
   let lookOff = null
